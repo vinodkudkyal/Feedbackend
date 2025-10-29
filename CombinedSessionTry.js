@@ -1,3 +1,4 @@
+//rnd_W5xJ6NmM9x3hojaUsnxSqYYtaVxZ
 import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
@@ -11,6 +12,7 @@ import fs from "fs";
 import nodemailer from "nodemailer";
 import { PDFDocument } from "pdf-lib";
 // import multer from "multer";
+import { Resend } from "resend"; // ✅ New import
 
 // Enable __dirname in ES module
 const __filename = fileURLToPath(import.meta.url);
@@ -36,15 +38,17 @@ app.use(express.urlencoded({ extended: true }));
 // const storage = multer.memoryStorage(); // Store file in memory as buffer
 // const upload = multer({ storage });
 
-// Email transporter
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: "adtipati@gmail.com", // Replace with your email
-    pass: "tpyhpbwhxuwxsmae", // Replace with your email password or app-specific password
-  },
-});
+// // Email transporter
+// const transporter = nodemailer.createTransport({
+//   service: "gmail",
+//   auth: {
+//     user: "adtipati@gmail.com", // Replace with your email
+//     pass: "tpyhpbwhxuwxsmae", // Replace with your email password or app-specific password
+//   },
+// });
 
+// ✅ Initialize Resend client
+const resend = new Resend("re_2kaPoXXv_ctEo4SuhvyJb1jhfsYXnjWR3");
 // Add this near your other email transporter code
 const otpStorage = new Map(); // Temporary storage for OTP
 
@@ -769,7 +773,80 @@ app.post('/api/check-attendance', async (req, res) => {
   }
 });
 
-// OTP generation and sending endpoint
+
+// // OTP generation and sending endpoint
+// app.post("/api/send-otp", async (req, res) => {
+//   const { email } = req.body;
+
+//   if (!email) {
+//     return res.status(400).json({ message: "Email is required" });
+//   }
+
+//   try {
+//     // Generate a 6-digit OTP
+//     const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+//     // Store OTP temporarily (in production, use a proper cache like Redis)
+//     otpStorage.set(email, otp);
+
+//     // Set up email options
+//     const mailOptions = {
+//       from: "adtipati@gmail.com",
+//       to: email,
+//       subject: "Your Login OTP",
+//       text: `Your OTP for login is: ${otp}\nThis OTP is valid for 10 minutes.`,
+//       html: `
+//         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+//           <h2 style="color: #2563eb;">Your Login OTP</h2>
+//           <p style="font-size: 16px;">Please use the following OTP to complete your login:</p>
+//           <div style="background: #f3f4f6; padding: 20px; text-align: center; margin: 20px 0; border-radius: 5px;">
+//             <span style="font-size: 24px; font-weight: bold; letter-spacing: 2px; color: #2563eb;">${otp}</span>
+//           </div>
+//           <p style="font-size: 14px; color: #6b7280;">This OTP is valid for 10 minutes. Please do not share it with anyone.</p>
+//         </div>
+//       `,
+//     };
+
+//     // Send email
+//     await transporter.sendMail(mailOptions);
+
+//     res.status(200).json({ 
+//       message: "OTP sent successfully",
+//       otp: otp // In development, we return the OTP for testing purposes
+//     });
+//   } catch (error) {
+//     console.error("Error sending OTP:", error);
+//     res.status(500).json({
+//       message: "Failed to send OTP",
+//       error: error.message,
+//     });
+//   }
+// });
+
+// // OTP verification endpoint (optional - you can verify on frontend if you prefer)
+// app.post("/api/verify-otp", (req, res) => {
+//   const { email, otp } = req.body;
+
+//   if (!email || !otp) {
+//     return res.status(400).json({ message: "Email and OTP are required" });
+//   }
+
+//   const storedOtp = otpStorage.get(email);
+
+//   if (!storedOtp) {
+//     return res.status(400).json({ message: "OTP expired or not found" });
+//   }
+
+//   if (storedOtp === otp) {
+//     otpStorage.delete(email); // Remove used OTP
+//     return res.status(200).json({ message: "OTP verified successfully" });
+//   } else {
+//     return res.status(400).json({ message: "Invalid OTP" });
+//   }
+// });
+
+
+// ✅ Send OTP Endpoint
 app.post("/api/send-otp", async (req, res) => {
   const { email } = req.body;
 
@@ -780,34 +857,37 @@ app.post("/api/send-otp", async (req, res) => {
   try {
     // Generate a 6-digit OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-    // Store OTP temporarily (in production, use a proper cache like Redis)
     otpStorage.set(email, otp);
 
-    // Set up email options
-    const mailOptions = {
-      from: "adtipati@gmail.com",
+    // HTML Email Template
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #2563eb;">Your Login OTP</h2>
+        <p style="font-size: 16px;">Please use the following OTP to complete your login:</p>
+        <div style="background: #f3f4f6; padding: 20px; text-align: center; margin: 20px 0; border-radius: 5px;">
+          <span style="font-size: 24px; font-weight: bold; letter-spacing: 2px; color: #2563eb;">${otp}</span>
+        </div>
+        <p style="font-size: 14px; color: #6b7280;">This OTP is valid for 10 minutes. Please do not share it with anyone.</p>
+      </div>
+    `;
+
+    // ✅ Send email using Resend
+    const { data, error } = await resend.emails.send({
+      from: "Admin <adtipati@resend.dev>", // or a verified domain e.g., login@yourdomain.com
       to: email,
       subject: "Your Login OTP",
-      text: `Your OTP for login is: ${otp}\nThis OTP is valid for 10 minutes.`,
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2 style="color: #2563eb;">Your Login OTP</h2>
-          <p style="font-size: 16px;">Please use the following OTP to complete your login:</p>
-          <div style="background: #f3f4f6; padding: 20px; text-align: center; margin: 20px 0; border-radius: 5px;">
-            <span style="font-size: 24px; font-weight: bold; letter-spacing: 2px; color: #2563eb;">${otp}</span>
-          </div>
-          <p style="font-size: 14px; color: #6b7280;">This OTP is valid for 10 minutes. Please do not share it with anyone.</p>
-        </div>
-      `,
-    };
+      html: htmlContent,
+    });
 
-    // Send email
-    await transporter.sendMail(mailOptions);
+    if (error) {
+      console.error("Resend API Error:", error);
+      return res.status(500).json({ message: "Failed to send OTP", error });
+    }
 
-    res.status(200).json({ 
+    res.status(200).json({
       message: "OTP sent successfully",
-      otp: otp // In development, we return the OTP for testing purposes
+      otp, // Return OTP for testing (remove in production)
+      data,
     });
   } catch (error) {
     console.error("Error sending OTP:", error);
@@ -818,7 +898,7 @@ app.post("/api/send-otp", async (req, res) => {
   }
 });
 
-// OTP verification endpoint (optional - you can verify on frontend if you prefer)
+// ✅ Verify OTP Endpoint
 app.post("/api/verify-otp", (req, res) => {
   const { email, otp } = req.body;
 
@@ -827,7 +907,6 @@ app.post("/api/verify-otp", (req, res) => {
   }
 
   const storedOtp = otpStorage.get(email);
-
   if (!storedOtp) {
     return res.status(400).json({ message: "OTP expired or not found" });
   }
@@ -839,6 +918,7 @@ app.post("/api/verify-otp", (req, res) => {
     return res.status(400).json({ message: "Invalid OTP" });
   }
 });
+
 
 // // Function to compress PDF
 // const compressPDF = async (buffer) => {
@@ -1987,3 +2067,6 @@ app.post("/api/submit-feedback", async (req, res) => {
       .json({ error: "Internal server error", details: error.message });
   }
 });
+
+
+
